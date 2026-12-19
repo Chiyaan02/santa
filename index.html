@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>IIST - Christmas AR Card</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"></script>
+  <style>
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+    #ar-container { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+    #overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; background: radial-gradient(circle at top, #7f1d1d, #0b0f19); color: #fff; }
+    #start-btn { margin-top: 20px; padding: 14px 32px; border: none; border-radius: 999px; background: linear-gradient(90deg, #ef4444, #f59e0b); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+    #wish-banner { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 15; padding: 10px 22px; border-radius: 999px; background: rgba(185,28,28,0.85); border: 1px solid rgba(251,191,36,0.6); color: #fef3c7; font-weight: 700; font-size: 15px; display: none; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div id="ar-container"></div>
+  <div id="wish-banner">🎅 Merry Christmas! 🎄</div>
+  <div id="overlay">
+    <div style="font-size: 48px;">🎅🎄</div>
+    <h1 style="margin: 10px 0 6px; font-size: 24px;">IIST</h1>
+    <p style="margin: 0; color: #fcd34d; font-size: 14px;">Tap Start and point your camera at the Christmas card!</p>
+    <button id="start-btn">Start AR Experience</button>
+  </div>
+  <script>
+    const useCustomAudio = false;
+    const useCustomModel = true;
+    let audioCtx = null, jingleTimer = null, isPlaying = false;
+    const customAudio = useCustomAudio ? new Audio('./audio.mp3') : null;
+    if (customAudio) customAudio.loop = true;
+
+    function playAudio() {
+      if (useCustomAudio && customAudio) { customAudio.currentTime = 0; customAudio.play().catch(() => {}); return; }
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const notes = [[659,0.22],[659,0.22],[659,0.44],[659,0.22],[659,0.22],[659,0.44],[659,0.22],[784,0.22],[523,0.3],[587,0.14],[659,0.6]];
+      isPlaying = true; let i = 0;
+      const step = () => {
+        if (!isPlaying) return;
+        const [f, d] = notes[i]; const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.18, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + d);
+        o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + d);
+        i = (i + 1) % notes.length; jingleTimer = setTimeout(step, d * 1000 + 35);
+      };
+      step();
+    }
+    function stopAudio() { isPlaying = false; if (jingleTimer) clearTimeout(jingleTimer); if (customAudio) { customAudio.pause(); customAudio.currentTime = 0; } }
+
+    function buildSanta() {
+      const g = new THREE.Group();
+      const red = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
+      const white = new THREE.MeshStandardMaterial({ color: 0xffffff });
+      const skin = new THREE.MeshStandardMaterial({ color: 0xffd1b3 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 20), red); body.position.y = 0.8; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 20, 20), skin); head.position.y = 1.48; g.add(head);
+      const beard = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 16), white); beard.position.set(0, 1.32, 0.22); g.add(beard);
+      const hat = new THREE.Mesh(new THREE.ConeGeometry(0.31, 0.68, 18), red); hat.position.set(0, 2.04, -0.05); g.add(hat);
+      return g;
+    }
+
+    document.getElementById('start-btn').addEventListener('click', async () => {
+      document.getElementById('overlay').style.display = 'none';
+      const mindarThree = new window.MINDAR.IMAGE.MindARThree({ container: document.querySelector('#ar-container'), imageTargetSrc: './targets.mind' });
+      const { renderer, scene, camera } = mindarThree;
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.4));
+      const anchor = mindarThree.addAnchor(0);
+      const holder = new THREE.Group();
+      holder.scale.setScalar(0.63);
+      holder.rotation.y = 0.175;
+      holder.position.y = -0.03;
+      anchor.group.add(holder);
+
+      let mixer = null;
+      if (useCustomModel) {
+        new THREE.GLTFLoader().load('./model.glb', (gltf) => {
+          const m = gltf.scene;
+          const box = new THREE.Box3().setFromObject(m);
+          const s = 2.0 / (Math.max(...box.getSize(new THREE.Vector3()).toArray()) || 1);
+          m.scale.setScalar(s);
+          holder.add(m);
+          if (gltf.animations?.length) {
+            mixer = new THREE.AnimationMixer(m);
+            mixer.clipAction(gltf.animations[0] || gltf.animations[0]).play();
+          }
+        });
+      } else {
+        holder.add(buildSanta());
+      }
+
+      const banner = document.getElementById('wish-banner');
+      anchor.onTargetFound = () => { banner.style.display = 'block'; playAudio(); };
+      anchor.onTargetLost = () => { banner.style.display = 'none'; stopAudio(); };
+
+      await mindarThree.start();
+      const clock = new THREE.Clock();
+      renderer.setAnimationLoop(() => {
+        const dt = clock.getDelta();
+        const t = clock.getElapsedTime() * 0.90;
+        if (mixer) mixer.update(dt * 0.90);
+        holder.position.y = -0.03 + Math.abs(Math.sin(t * 2.4)) * 0.08;
+        renderer.render(scene, camera);
+      });
+    });
+  </script>
+</body>
+</html>
