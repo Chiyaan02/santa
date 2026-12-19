@@ -1,3 +1,3 @@
-# Christmas AR Card (MindAR Edition)
+# கிறிஸ்துமஸ் AR அட்டை (MindAR பதிப்பு)
 
-Upload all files in this folder to a public GitHub repository, enable **Settings -> Pages -> main branch**, and open the HTTPS URL on your smartphone to scan `card-front.png`!
+அனைத்துக் கோப்புகளையும் GitHub Repository-இல் பதிவேற்றி **Settings -> Pages -> main branch** இயக்கவும். பின்னர் HTTPS இணைப்பைக் கைபேசியில் திறந்து `card-front.png` அட்டையை ஸ்கேன் செய்யவும்.

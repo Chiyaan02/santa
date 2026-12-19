@@ -1,28 +1,31 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ta">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>IIST - Christmas AR Card</title>
+  <title>IIST - கிறிஸ்துமஸ் AR அட்டை</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"></script>
   <style>
-    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #030712; font-family: system-ui, sans-serif; }
     #ar-container { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+    #ar-container video, #ar-container canvas { position: fixed !important; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover !important; }
     #overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; background: radial-gradient(circle at top, #7f1d1d, #0b0f19); color: #fff; }
     #start-btn { margin-top: 20px; padding: 14px 32px; border: none; border-radius: 999px; background: linear-gradient(90deg, #ef4444, #f59e0b); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
-    #wish-banner { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 15; padding: 10px 22px; border-radius: 999px; background: rgba(185,28,28,0.85); border: 1px solid rgba(251,191,36,0.6); color: #fef3c7; font-weight: 700; font-size: 15px; display: none; white-space: nowrap; }
+    #wish-banner { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 15; padding: 10px 22px; border-radius: 999px; background: rgba(185,28,28,0.88); border: 1px solid rgba(251,191,36,0.65); color: #fef3c7; font-weight: 700; font-size: 15px; display: none; white-space: nowrap; }
+    #error-msg { margin-top: 14px; max-width: 420px; padding: 10px 14px; border-radius: 12px; background: rgba(127,29,29,0.85); border: 1px solid rgba(248,113,113,0.6); color: #fecaca; font-size: 13px; display: none; }
   </style>
 </head>
 <body>
   <div id="ar-container"></div>
-  <div id="wish-banner">🎅 Merry Christmas! 🎄</div>
+  <div id="wish-banner">🎅 இனிய கிறிஸ்துமஸ்! 🎄</div>
   <div id="overlay">
     <div style="font-size: 48px;">🎅🎄</div>
     <h1 style="margin: 10px 0 6px; font-size: 24px;">IIST</h1>
-    <p style="margin: 0; color: #fcd34d; font-size: 14px;">Tap Start and point your camera at the Christmas card!</p>
-    <button id="start-btn">Start AR Experience</button>
+    <p style="margin: 0; color: #fcd34d; font-size: 14px;">தொடங்கு பொத்தானை அழுத்தி கிறிஸ்துமஸ் அட்டையில் கேமராவை வைக்கவும்!</p>
+    <button id="start-btn">AR அனுபவத்தைத் தொடங்கு</button>
+    <div id="error-msg"></div>
   </div>
   <script>
     const useCustomAudio = false;
@@ -30,6 +33,13 @@
     let audioCtx = null, jingleTimer = null, isPlaying = false;
     const customAudio = useCustomAudio ? new Audio('./audio.mp3') : null;
     if (customAudio) customAudio.loop = true;
+
+    function showErr(msg) {
+      const el = document.getElementById('error-msg');
+      el.textContent = msg;
+      el.style.display = 'block';
+      document.getElementById('overlay').style.display = 'flex';
+    }
 
     function playAudio() {
       if (useCustomAudio && customAudio) { customAudio.currentTime = 0; customAudio.play().catch(() => {}); return; }
@@ -62,47 +72,62 @@
     }
 
     document.getElementById('start-btn').addEventListener('click', async () => {
-      document.getElementById('overlay').style.display = 'none';
-      const mindarThree = new window.MINDAR.IMAGE.MindARThree({ container: document.querySelector('#ar-container'), imageTargetSrc: './targets.mind' });
-      const { renderer, scene, camera } = mindarThree;
-      scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.4));
-      const anchor = mindarThree.addAnchor(0);
-      const holder = new THREE.Group();
-      holder.scale.setScalar(0.63);
-      holder.rotation.y = 0.175;
-      holder.position.y = -0.03;
-      anchor.group.add(holder);
-
-      let mixer = null;
-      if (useCustomModel) {
-        new THREE.GLTFLoader().load('./model.glb', (gltf) => {
-          const m = gltf.scene;
-          const box = new THREE.Box3().setFromObject(m);
-          const s = 2.0 / (Math.max(...box.getSize(new THREE.Vector3()).toArray()) || 1);
-          m.scale.setScalar(s);
-          holder.add(m);
-          if (gltf.animations?.length) {
-            mixer = new THREE.AnimationMixer(m);
-            mixer.clipAction(gltf.animations[0] || gltf.animations[0]).play();
-          }
-        });
-      } else {
-        holder.add(buildSanta());
+      if (!window.isSecureContext && location.hostname !== 'localhost') {
+        showErr('கேமரா இயங்க HTTPS இணைப்பு அவசியம்.');
+        return;
       }
+      if (!window.MINDAR?.IMAGE?.MindARThree) {
+        showErr('MindAR நூலகத்தை ஏற்ற முடியவில்லை. இணைய இணைப்பைச் சரிபார்க்கவும்.');
+        return;
+      }
+      document.getElementById('error-msg').style.display = 'none';
+      document.getElementById('overlay').style.display = 'none';
+      try {
+        const container = document.querySelector('#ar-container');
+        const mindarThree = new window.MINDAR.IMAGE.MindARThree({ container, imageTargetSrc: './targets.mind' });
+        const { renderer, scene, camera } = mindarThree;
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.4));
+        const anchor = mindarThree.addAnchor(0);
+        const holder = new THREE.Group();
+        holder.scale.setScalar(0.59);
+        holder.rotation.y = 0.000;
+        holder.position.y = 0.00;
+        anchor.group.add(holder);
 
-      const banner = document.getElementById('wish-banner');
-      anchor.onTargetFound = () => { banner.style.display = 'block'; playAudio(); };
-      anchor.onTargetLost = () => { banner.style.display = 'none'; stopAudio(); };
+        let mixer = null;
+        if (useCustomModel) {
+          new THREE.GLTFLoader().load('./model.glb', (gltf) => {
+            const m = gltf.scene;
+            const box = new THREE.Box3().setFromObject(m);
+            const s = 2.0 / (Math.max(...box.getSize(new THREE.Vector3()).toArray()) || 1);
+            m.scale.setScalar(s);
+            holder.add(m);
+            if (gltf.animations?.length) {
+              mixer = new THREE.AnimationMixer(m);
+              mixer.clipAction(gltf.animations[0] || gltf.animations[0]).play();
+            }
+          });
+        } else {
+          holder.add(buildSanta());
+        }
 
-      await mindarThree.start();
-      const clock = new THREE.Clock();
-      renderer.setAnimationLoop(() => {
-        const dt = clock.getDelta();
-        const t = clock.getElapsedTime() * 0.90;
-        if (mixer) mixer.update(dt * 0.90);
-        holder.position.y = -0.03 + Math.abs(Math.sin(t * 2.4)) * 0.08;
-        renderer.render(scene, camera);
-      });
+        const banner = document.getElementById('wish-banner');
+        anchor.onTargetFound = () => { banner.style.display = 'block'; playAudio(); };
+        anchor.onTargetLost = () => { banner.style.display = 'none'; stopAudio(); };
+
+        await mindarThree.start();
+        container.querySelectorAll('video').forEach(v => { v.setAttribute('playsinline', ''); v.muted = true; });
+        const clock = new THREE.Clock();
+        renderer.setAnimationLoop(() => {
+          const dt = clock.getDelta();
+          const t = clock.getElapsedTime() * 1.00;
+          if (mixer) mixer.update(dt * 1.00);
+          holder.position.y = 0.00 + Math.abs(Math.sin(t * 2.4)) * 0.08;
+          renderer.render(scene, camera);
+        });
+      } catch (err) {
+        showErr('AR கேமராவைத் தொடங்க முடியவில்லை: ' + (err.message || err));
+      }
     });
   </script>
 </body>
