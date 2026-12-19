@@ -6,13 +6,34 @@
   <title>IIST - கிறிஸ்துமஸ் AR அட்டை</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"></script>
+  <script type="module">
+    async function loadMindAR() {
+      const urls = [
+        'https://esm.sh/mind-ar@1.2.5/dist/mindar-image-three.prod.js',
+        'https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js/+esm'
+      ];
+      for (const u of urls) {
+        try {
+          const mod = await import(u);
+          const MindARThree = mod?.MindARThree || mod?.default?.MindARThree;
+          if (MindARThree) {
+            window.MINDAR = window.MINDAR || { IMAGE: {} };
+            window.MINDAR.IMAGE.MindARThree = MindARThree;
+            window.dispatchEvent(new Event('mindar-ready'));
+            return;
+          }
+        } catch (e) {}
+      }
+    }
+    loadMindAR();
+  </script>
   <style>
     body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #030712; font-family: system-ui, sans-serif; }
     #ar-container { position: fixed; inset: 0; width: 100vw; height: 100vh; }
     #ar-container video, #ar-container canvas { position: fixed !important; inset: 0; width: 100% !important; height: 100% !important; object-fit: cover !important; }
     #overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; background: radial-gradient(circle at top, #7f1d1d, #0b0f19); color: #fff; }
-    #start-btn { margin-top: 20px; padding: 14px 32px; border: none; border-radius: 999px; background: linear-gradient(90deg, #ef4444, #f59e0b); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+    #start-btn { padding: 14px 32px; border: none; border-radius: 999px; background: linear-gradient(90deg, #ef4444, #f59e0b); color: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+    #demo-btn { padding: 14px 24px; border: 1px solid rgba(251,191,36,0.6); border-radius: 999px; background: rgba(15,23,42,0.85); color: #fde68a; font-size: 15px; font-weight: 700; cursor: pointer; }
     #wish-banner { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 15; padding: 10px 22px; border-radius: 999px; background: rgba(185,28,28,0.88); border: 1px solid rgba(251,191,36,0.65); color: #fef3c7; font-weight: 700; font-size: 15px; display: none; white-space: nowrap; }
     #error-msg { margin-top: 14px; max-width: 420px; padding: 10px 14px; border-radius: 12px; background: rgba(127,29,29,0.85); border: 1px solid rgba(248,113,113,0.6); color: #fecaca; font-size: 13px; display: none; }
   </style>
@@ -24,7 +45,10 @@
     <div style="font-size: 48px;">🎅🎄</div>
     <h1 style="margin: 10px 0 6px; font-size: 24px;">IIST</h1>
     <p style="margin: 0; color: #fcd34d; font-size: 14px;">தொடங்கு பொத்தானை அழுத்தி கிறிஸ்துமஸ் அட்டையில் கேமராவை வைக்கவும்!</p>
-    <button id="start-btn">AR அனுபவத்தைத் தொடங்கு</button>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center;margin-top:20px;">
+      <button id="start-btn">AR அனுபவத்தைத் தொடங்கு</button>
+      <button id="demo-btn">3D முன்னோட்டம் (கேமரா இல்லாமல்)</button>
+    </div>
     <div id="error-msg"></div>
   </div>
   <script>
@@ -40,7 +64,6 @@
       el.style.display = 'block';
       document.getElementById('overlay').style.display = 'flex';
     }
-
     function playAudio() {
       if (useCustomAudio && customAudio) { customAudio.currentTime = 0; customAudio.play().catch(() => {}); return; }
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -58,7 +81,6 @@
       step();
     }
     function stopAudio() { isPlaying = false; if (jingleTimer) clearTimeout(jingleTimer); if (customAudio) { customAudio.pause(); customAudio.currentTime = 0; } }
-
     function buildSanta() {
       const g = new THREE.Group();
       const red = new THREE.MeshStandardMaterial({ color: 0xdc2626 });
@@ -71,13 +93,47 @@
       return g;
     }
 
+    document.getElementById('demo-btn').addEventListener('click', () => {
+      document.getElementById('error-msg').style.display = 'none';
+      document.getElementById('overlay').style.display = 'none';
+      const container = document.querySelector('#ar-container');
+      container.innerHTML = '';
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 1.5, 4.8);
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+      scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5));
+      const holder = new THREE.Group();
+      holder.add(buildSanta());
+      scene.add(holder);
+      document.getElementById('wish-banner').style.display = 'block';
+      playAudio();
+      const clock = new THREE.Clock();
+      (function loop() {
+        requestAnimationFrame(loop);
+        const t = clock.getElapsedTime();
+        holder.position.y = Math.abs(Math.sin(t * 2.4)) * 0.15;
+        holder.rotation.y += 0.01;
+        renderer.render(scene, camera);
+      })();
+    });
+
     document.getElementById('start-btn').addEventListener('click', async () => {
       if (!window.isSecureContext && location.hostname !== 'localhost') {
         showErr('கேமரா இயங்க HTTPS இணைப்பு அவசியம்.');
         return;
       }
       if (!window.MINDAR?.IMAGE?.MindARThree) {
-        showErr('MindAR நூலகத்தை ஏற்ற முடியவில்லை. இணைய இணைப்பைச் சரிபார்க்கவும்.');
+        await new Promise((res) => {
+          const t = setTimeout(res, 2500);
+          window.addEventListener('mindar-ready', () => { clearTimeout(t); res(); }, { once: true });
+        });
+      }
+      if (!window.MINDAR?.IMAGE?.MindARThree) {
+        showErr('MindAR நூலகத்தை ஏற்ற முடியவில்லை. இணைய இணைப்பைச் சரிபார்க்கவும் அல்லது 3D முன்னோட்டத்தைப் பயன்படுத்தவும்.');
         return;
       }
       document.getElementById('error-msg').style.display = 'none';
@@ -93,7 +149,6 @@
         holder.rotation.y = 0.000;
         holder.position.y = 0.00;
         anchor.group.add(holder);
-
         let mixer = null;
         if (useCustomModel) {
           new THREE.GLTFLoader().load('./model.glb', (gltf) => {
@@ -110,11 +165,9 @@
         } else {
           holder.add(buildSanta());
         }
-
         const banner = document.getElementById('wish-banner');
         anchor.onTargetFound = () => { banner.style.display = 'block'; playAudio(); };
         anchor.onTargetLost = () => { banner.style.display = 'none'; stopAudio(); };
-
         await mindarThree.start();
         container.querySelectorAll('video').forEach(v => { v.setAttribute('playsinline', ''); v.muted = true; });
         const clock = new THREE.Clock();
